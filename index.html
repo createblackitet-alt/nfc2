@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>故事二 NFC</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#eef5e8;color:#253b30;margin:0;min-height:100vh;display:grid;place-items:center}
+main{width:min(90%,34rem);background:white;border-radius:20px;padding:24px;box-shadow:0 8px 28px #263a2920;text-align:center}
+button{font:inherit;padding:12px 18px;border:0;border-radius:10px;background:#35654a;color:white;margin:5px}
+#bird{font-size:4rem}#status{min-height:3em}small{color:#58685d}
+</style>
+</head>
+<body>
+<main>
+<h1>故事二 · NFC 羽毛</h1>
+<div id="bird" aria-hidden="true">🦅</div>
+<p>黑鳶羽毛：<strong id="count">0</strong></p>
+<button id="start">開始遊戲</button>
+<button id="reset" hidden>重新開始</button>
+<p id="status" role="status">按開始後，將手機靠近羽毛的 NFC 標籤。</p>
+<small>測試起始頁 · 請使用支援 Web NFC 的 Android Chrome。</small>
+</main>
+<script>
+const start=document.querySelector('#start'),reset=document.querySelector('#reset'),status=document.querySelector('#status'),bird=document.querySelector('#bird'),count=document.querySelector('#count');
+let controller=null,total=0;const seen=new Set();
+function stop(){controller?.abort();controller=null;start.textContent='繼續感應';reset.hidden=false}
+start.onclick=async()=>{
+ if(controller){stop();status.textContent='已暫停感應，計數保留。';return}
+ if(!window.isSecureContext||!('NDEFReader' in window)){status.textContent='請使用 HTTPS 與支援 NFC 的 Android Chrome。';return}
+ const current=new AbortController();controller=current;
+ try{
+  const reader=new NDEFReader();
+  reader.onreading=event=>{
+   const values=[];
+   for(const record of event.message.records)if(record.recordType==='text'&&record.data){try{values.push(new TextDecoder(record.encoding||'utf-8').decode(record.data).trim())}catch{}}
+   const value=values.find(v=>/^(kite|crow|other)-[a-z0-9-]+$/i.test(v));
+   if(!value){status.textContent='此標籤沒有對應的羽毛識別碼。';return}
+   const id=event.serialNumber||value.toLowerCase();
+   if(seen.has(id)){status.textContent='這片羽毛已感應過。';return}
+   seen.add(id);
+   if(/^kite-/i.test(value)){total++;count.textContent=total;bird.textContent='🦅✨';status.textContent='找到黑鳶羽毛！'}
+   else{bird.textContent='🐦‍⬛ 🦅';status.textContent='其他鳥類飛來了，黑鳶有點失落。'}
+  };
+  reader.onreadingerror=()=>{status.textContent='讀取失敗，請再靠近一次。'};
+  await reader.scan({signal:current.signal});
+  if(controller!==current)return;
+  start.textContent='停止感應';reset.hidden=false;status.textContent='感應中，請靠近 NFC 標籤。';
+ }catch(error){if(controller===current){controller=null;status.textContent='無法啟動 NFC：'+error.message}}
+};
+reset.onclick=()=>{stop();seen.clear();total=0;count.textContent='0';bird.textContent='🦅';start.textContent='開始遊戲';reset.hidden=true;status.textContent='已重設本輪。'};
+</script>
+</body>
+</html>
